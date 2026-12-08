@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">WakeCore</string>
+    <string name="alarm_channel_name">Будильники и проверка пробуждения</string>
+    <string name="ringing_title">Будильник WakeCore</string>
+    <string name="ringing_notification_body">Открой WakeCore, чтобы решить миссии пробуждения.</string>
+    <string name="ringing_dismiss">Отключить</string>
+    <string name="ringing_snooze">Отложить</string>
+    <string name="wake_up_check_title">Ты точно проснулся?</string>
+    <string name="wake_up_check_body">Подтверди за 60 секунд, иначе будильник зазвенит снова.</string>
+    <string name="wake_up_check_confirm">Я не сплю</string>
+    <string name="accessibility_guard_name">WakeCore · Защита будильника</string>
+    <string name="accessibility_guard_description">Работает только во время звонка: закрывает меню выключения, шторку и остановку приложения, возвращая экран миссии. Данные никуда не передаются.</string>
+    <string name="device_admin_name">WakeCore · Защита от удаления</string>
+    <string name="device_admin_description">Предотвращает случайное удаление будильника спросонья.</string>
+    <string name="device_admin_disable_warning">Отключение этой защиты позволит удалить WakeCore спросонья. Оставьте её включённой для максимальной надёжности.</string>
+</resources>

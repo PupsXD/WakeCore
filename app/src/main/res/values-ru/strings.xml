@@ -1,0 +1,15 @@
+<resources>
+    <string name="alarm_channel_name">Будильники и проверка пробуждения</string>
+    <string name="ringing_title">Будильник WakeCore</string>
+    <string name="ringing_notification_body">Откройте WakeCore, чтобы отключить будильник.</string>
+    <string name="ringing_dismiss">Отключить будильник</string>
+    <string name="ringing_snooze">Отложить</string>
+    <string name="wake_up_check_title">Вы проснулись?</string>
+    <string name="wake_up_check_body">Подтвердите в течение минуты, иначе будильник зазвонит снова.</string>
+    <string name="wake_up_check_confirm">Я уже не сплю</string>
+    <string name="accessibility_guard_name">Защита будильника WakeCore</string>
+    <string name="accessibility_guard_description">Во время звонка возвращает на экран будильника при открытии меню питания, шторки уведомлений или настроек WakeCore. События окон обрабатываются на устройстве.</string>
+    <string name="device_admin_name">Защита WakeCore от удаления</string>
+    <string name="device_admin_description">Добавляет подтверждение перед удалением WakeCore.</string>
+    <string name="device_admin_disable_warning">Если отключить защиту, WakeCore можно будет удалить спросонья. Оставьте её включённой, если хотите сохранить дополнительное подтверждение.</string>
+</resources>
