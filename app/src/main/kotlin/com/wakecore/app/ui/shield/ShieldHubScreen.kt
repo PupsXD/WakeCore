@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.wakecore.app.ui.shield.SetupStepPlanner
+import com.wakecore.app.ui.shield.isSamsungManufacturer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,7 +60,11 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
     val ringing by store.activeRinging.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
-    val appSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { revision++ }
+    var reviewSamsungOnReturn by rememberSaveable { mutableStateOf(false) }
+    val appSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (reviewSamsungOnReturn) { store.updateSettings { it.copy(samsungBatteryReviewed = true) }; reviewSamsungOnReturn = false }
+        revision++
+    }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         revision++
         if (!granted && (context as? Activity)?.let { !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == true) {
@@ -77,13 +83,14 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    fun launchBestEffort(intents: List<Intent>) {
+    fun launchBestEffort(intents: List<Intent>): Boolean {
         var launched = false
         for (intent in intents) {
             if (launched) break
             runCatching { appSettingsLauncher.launch(intent); launched = true }
         }
         revision++
+        return launched
     }
     fun openAppDetails() = launchBestEffort(listOf(appDetailsIntent(context)))
     fun askNotifications() {
@@ -106,7 +113,17 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
         )
     }
     var maxRootExpanded by rememberSaveable { mutableStateOf(false) }
+    var wizardVisible by rememberSaveable { mutableStateOf(false) }
     val enabledCount = rows.count { it.enabled }
+    val remaining = remember(context, revision, appSettings) {
+        SetupStepPlanner.missingSteps(
+            status = AntiCheatStatusChecker.check(context),
+            isSamsung = isSamsungManufacturer(Build.MANUFACTURER),
+            samsungBatteryReviewed = appSettings.samsungBatteryReviewed,
+            includeOptionalAntiCheat = true,
+            requireCamera = true,
+        ).size
+    }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val activeDot = if (dark) Color(0xFF30D158) else Color(0xFF1B5E20)
     val inactiveDot = if (dark) Color(0xFFFFD166) else Color(0xFF8A4B08)
@@ -116,7 +133,15 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
             Text("ЗАЩИТА S24 ULTRA · $enabledCount / 7 АКТИВНО", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(progress = { enabledCount / 7f }, modifier = Modifier.fillMaxWidth(), color = activeDot, trackColor = MaterialTheme.colorScheme.surfaceVariant)
-            Spacer(Modifier.height(8.dp))
+        }
+        item {
+            if (remaining == 0) TextButton(onClick = { wizardVisible = true }, modifier = Modifier.fillMaxWidth()) { Text("Все настройки активны", color = activeDot) }
+            else Button(onClick = { wizardVisible = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface)) {
+                Text("Настроить всё по очереди (осталось $remaining)")
+            }
+            TextButton(onClick = { reviewSamsungOnReturn = launchBestEffort(setupIntents(context, SetupStep.SAMSUNG_ONE_UI_BATTERY)) }, modifier = Modifier.fillMaxWidth()) { Text("Samsung One UI: спящий режим") }
+        }
+        item {
             Card(onClick = { maxRootExpanded = !maxRootExpanded }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +202,7 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
             Text("One UI: Батарея → Не ограничено; Приложения в режиме ожидания → Никогда. Эти системные настройки могут помочь доставке будильника, но не отменяют правила Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    AutoSetupWizardDialog(visible = wizardVisible, includeOptionalAntiCheat = true, requireCamera = true) { wizardVisible = false; revision++ }
 }
 
 private fun shieldRows(

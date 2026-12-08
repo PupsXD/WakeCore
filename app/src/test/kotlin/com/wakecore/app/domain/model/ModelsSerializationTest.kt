@@ -46,6 +46,8 @@ class ModelsSerializationTest {
         val settings = AppSettings(ThemeMode.MINIMAL_LIGHT, false, false, "global")
         assertEquals(settings, roundTrip(settings))
         assertEquals(AppSettings(), json.decodeFromString<AppSettings>("{}"))
+        assertEquals(false, json.decodeFromString<AppSettings>("{\"themeMode\":\"MINIMAL_LIGHT\",\"accessibilityGuardEnabled\":false,\"homeSnapBackEnabled\":false,\"defaultRegion\":\"global\"}").setupWizardDismissed)
+        assertEquals(false, json.decodeFromString<AppSettings>("{\"themeMode\":\"MINIMAL_LIGHT\",\"accessibilityGuardEnabled\":false,\"homeSnapBackEnabled\":false,\"defaultRegion\":\"global\"}").samsungBatteryReviewed)
     }
 
     private inline fun <reified T> roundTrip(value: T): T = json.decodeFromString(json.encodeToString(value))

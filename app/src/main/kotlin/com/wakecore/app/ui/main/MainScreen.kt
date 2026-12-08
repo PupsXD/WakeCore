@@ -30,6 +30,9 @@ import com.wakecore.app.ui.alarms.AlarmsListScreen
 import com.wakecore.app.ui.sounds.SoundLibraryScreen
 import com.wakecore.app.ui.shield.ShieldHubScreen
 import com.wakecore.app.ui.fitness.FitnessFoundationScreen
+import com.wakecore.app.ui.shield.AutoSetupWizardDialog
+import com.wakecore.app.service.AntiCheatStatusChecker
+import com.wakecore.app.ui.shield.SetupStepPlanner
 
 private enum class HomeTab(val title: String) { ALARMS("Будильники"), SOUNDS("Звуки"), SHIELD("Защита"), FITNESS("Фитнес") }
 
@@ -42,9 +45,20 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.ALARMS.name) }
     var editingAlarm by rememberSaveable { mutableStateOf<String?>(null) }
     var editorOpen by rememberSaveable { mutableStateOf(false) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    var onboardingSetup by rememberSaveable { mutableStateOf(false) }
+    var setupChecked by rememberSaveable { mutableStateOf(false) }
+    var setupAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = HomeTab.valueOf(tab)
 
     val scheduler = remember(context) { AlarmScheduler(context) }
+    LaunchedEffect(settings.setupWizardDismissed, setupChecked) {
+        if (!setupChecked) {
+            setupChecked = true
+            val status = AntiCheatStatusChecker.check(context)
+            if (!settings.setupWizardDismissed && SetupStepPlanner.hasCriticalMissing(status)) { showSetup = true; onboardingSetup = true }
+        }
+    }
     LaunchedEffect(alarms) { scheduler.rescheduleAll(alarms) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, alarms) {
@@ -53,7 +67,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     if (editorOpen) {
-        AlarmEditorScreen(alarmId = editingAlarm, onBack = { editorOpen = false; editingAlarm = null }, modifier = modifier)
+        AlarmEditorScreen(alarmId = editingAlarm, onBack = { editorOpen = false; editingAlarm = null }, onSetupRequired = { id -> editorOpen = false; editingAlarm = null; setupAlarmId = id }, modifier = modifier)
         return
     }
     Scaffold(modifier = modifier, bottomBar = {
@@ -67,13 +81,14 @@ fun MainScreen(modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             Header(settings.themeMode, onTheme = { mode -> store.updateSettings { it.copy(themeMode = mode) } })
             when (selected) {
-                HomeTab.ALARMS -> AlarmsListScreen(onEditAlarm = { id -> editingAlarm = id; editorOpen = true }, onOpenShield = { tab = HomeTab.SHIELD.name })
+                HomeTab.ALARMS -> AlarmsListScreen(onEditAlarm = { id -> editingAlarm = id; editorOpen = true }, onOpenShield = { tab = HomeTab.SHIELD.name }, onSetup = { onboardingSetup = false; showSetup = true }, setupAlarmId = setupAlarmId, onSetupHandled = { setupAlarmId = null })
                 HomeTab.SOUNDS -> SoundLibraryScreen(Modifier.fillMaxSize())
                 HomeTab.SHIELD -> ShieldHubScreen(Modifier.fillMaxSize())
                 HomeTab.FITNESS -> FitnessFoundationScreen(Modifier.fillMaxSize())
             }
         }
     }
+    AutoSetupWizardDialog(visible = showSetup, includeOptionalAntiCheat = true, requireCamera = false, onboarding = onboardingSetup) { showSetup = false; onboardingSetup = false }
 }
 
 @Composable

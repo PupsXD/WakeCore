@@ -98,4 +98,6 @@ data class AppSettings(
     val accessibilityGuardEnabled: Boolean = true,
     val homeSnapBackEnabled: Boolean = true,
     val defaultRegion: String = "ru",
+    val setupWizardDismissed: Boolean = false,
+    val samsungBatteryReviewed: Boolean = false,
 )

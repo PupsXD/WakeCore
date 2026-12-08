@@ -50,7 +50,7 @@ import java.util.UUID
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun AlarmEditorScreen(alarmId: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AlarmEditorScreen(alarmId: String?, onBack: () -> Unit, onSetupRequired: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = remember(context) { WakeCoreStore.getInstance(context) }
     val alarms by store.alarms.collectAsStateWithLifecycle()
@@ -128,7 +128,14 @@ fun AlarmEditorScreen(alarmId: String?, onBack: () -> Unit, modifier: Modifier =
                     hour=hour, minute=minute, enabled=enabled, label=label.trim(), repeatDays=days, sounds=sounds.toList(), rotationMode=mode, rotationSeconds=seconds,
                     missions=missions.toList().take(5), vibrate=vibrate, volumePercent=volume, volumeLock=volumeLock, gradualRampSeconds=ramp,
                     maxSnoozes=snoozes, snoozeMinutes=snoozeMinutes, wakeUpCheckMinutes=checkMinutes, preventPowerOff=guard)
-                runCatching { store.upsertAlarm(alarm); if (alarm.enabled) AlarmScheduler(context).scheduleAlarm(alarm) else AlarmScheduler(context).cancelAlarm(alarm.id); onBack() }
+                runCatching {
+                    store.upsertAlarm(alarm)
+                    val criticalMissing = alarm.enabled && com.wakecore.app.ui.shield.SetupStepPlanner.hasCriticalMissing(
+                        com.wakecore.app.service.AntiCheatStatusChecker.check(context), alarm.missions.any { it.type == MissionType.BARCODE })
+                    if (alarm.enabled) AlarmScheduler(context).scheduleAlarm(alarm)
+                    else if (!alarm.enabled) AlarmScheduler(context).cancelAlarm(alarm.id)
+                    if (criticalMissing) onSetupRequired(alarm.id) else onBack()
+                }
                     .onFailure { Toast.makeText(context, "Не удалось сохранить будильник", Toast.LENGTH_LONG).show() }
             }, enabled = initialized && !missing, modifier = Modifier.weight(1f)) { Text("Сохранить") }
         } }

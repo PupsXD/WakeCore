@@ -38,6 +38,8 @@ import com.wakecore.app.domain.scheduler.NextTriggerCalculator
 import com.wakecore.app.service.AlarmRingingService
 import com.wakecore.app.service.AntiCheatStatusChecker
 import com.wakecore.app.service.ShieldStatus
+import com.wakecore.app.ui.shield.AutoSetupWizardDialog
+import com.wakecore.app.ui.shield.SetupStepPlanner
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -48,6 +50,9 @@ import java.util.UUID
 fun AlarmsListScreen(
     onEditAlarm: (String?) -> Unit,
     onOpenShield: () -> Unit,
+    onSetup: () -> Unit = onOpenShield,
+    setupAlarmId: String? = null,
+    onSetupHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -69,10 +74,20 @@ fun AlarmsListScreen(
         while (resumed) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) }
     }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
+    var setupVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(setupAlarmId) { if (setupAlarmId != null) { pendingAlarmId = setupAlarmId; setupVisible = true } }
     val upcoming = remember(alarms, now) {
         alarms.filter { it.enabled }.mapNotNull { alarm ->
             runCatching { alarm to NextTriggerCalculator.computeNextTriggerMillis(alarm, ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())) }.getOrNull()
         }.minByOrNull { it.second }
+    }
+    fun toggleAndSchedule(alarmId: String, enabled: Boolean) {
+        runCatching {
+            store.toggleAlarm(alarmId, enabled)
+            val changed = store.alarms.value.firstOrNull { it.id == alarmId } ?: return@runCatching
+            if (enabled) AlarmScheduler(context).scheduleAlarm(changed) else AlarmScheduler(context).cancelAlarm(alarmId)
+        }.onFailure { Toast.makeText(context, "Не удалось изменить будильник", Toast.LENGTH_SHORT).show() }
     }
     Scaffold(modifier = modifier.fillMaxSize(), floatingActionButton = {
         FloatingActionButton(onClick = { onEditAlarm(null) }, containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface) {
@@ -96,10 +111,10 @@ fun AlarmsListScreen(
                     if (!status.canScheduleExactAlarms) add("точные сигналы")
                     if (!status.canUseFullScreenIntent) add("полноэкранный запуск")
                 }
-                if (denied.isNotEmpty()) item {
+                if (denied.isNotEmpty() || !status.hasNotificationPermission || !status.isIgnoringBatteryOptimizations) item {
                     Card(
-                        onClick = onOpenShield,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f)),
+                        onClick = onSetup,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), contentColor = MaterialTheme.colorScheme.onSurface),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
@@ -109,7 +124,7 @@ fun AlarmsListScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Box(Modifier.size(9.dp).background(Color(0xFFFFB74D), CircleShape))
-                            Text("Нужны разрешения: ${denied.joinToString(" · ")}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text("Нужны настройки: ${(denied + buildList { if (!status.hasNotificationPermission) add("уведомления"); if (!status.isIgnoringBatteryOptimizations) add("батарея без ограничений") }).joinToString(" · ")}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Text("Открыть", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                         }
                     }
@@ -119,11 +134,17 @@ fun AlarmsListScreen(
             if (alarms.isEmpty()) item { Text("Будильников пока нет. Нажмите +, чтобы создать первый.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(alarms, key = { _, a -> a.id }) { _, alarm ->
                 AlarmCard(alarm, isActive = active?.alarmId == alarm.id && active?.isTest != true,
-                    onToggle = { enabled -> runCatching {
-                        store.toggleAlarm(alarm.id, enabled)
-                        val changed = store.alarms.value.firstOrNull { it.id == alarm.id } ?: return@runCatching
-                        if (enabled) AlarmScheduler(context).scheduleAlarm(changed) else AlarmScheduler(context).cancelAlarm(alarm.id)
-                    }.onFailure { Toast.makeText(context, "Не удалось изменить будильник", Toast.LENGTH_SHORT).show() } },
+                    onToggle = { enabled ->
+                        if (enabled) {
+                            val currentStatus = runCatching { AntiCheatStatusChecker.check(context) }.getOrNull()
+                            val needsCamera = alarm.missions.any { it.type == MissionType.BARCODE }
+                            toggleAndSchedule(alarm.id, true)
+                            if (currentStatus != null && SetupStepPlanner.hasCriticalMissing(currentStatus, needsCamera)) {
+                                pendingAlarmId = alarm.id
+                                setupVisible = true
+                            }
+                        } else toggleAndSchedule(alarm.id, enabled)
+                    },
                     onEdit = { onEditAlarm(alarm.id) }, onTest = {
                         if (store.activeRinging.value != null || AlarmRingingService.isRinging.value) Toast.makeText(context, "Сначала завершите текущий звонок", Toast.LENGTH_SHORT).show()
                         else AlarmRingingService.startRinging(context, alarm.id, isTest = true)
@@ -136,11 +157,19 @@ fun AlarmsListScreen(
             confirmButton = { TextButton(onClick = { runCatching { store.deleteAlarm(id); AlarmScheduler(context).cancelAlarm(id) }.onFailure { Toast.makeText(context, "Не удалось удалить будильник", Toast.LENGTH_SHORT).show() }; deleteId = null }) { Text("Удалить") } },
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Отмена") } })
     }
+    val pending = alarms.firstOrNull { it.id == pendingAlarmId }
+    AutoSetupWizardDialog(visible = setupVisible, includeOptionalAntiCheat = false, requireCamera = pending?.missions?.any { it.type == MissionType.BARCODE } == true) { _ ->
+        setupVisible = false
+        // MainScreen reschedules persisted alarms when the Activity resumes from system settings.
+        pendingAlarmId = null
+        onSetupHandled()
+    }
 }
+
 
 @Composable
 private fun AlarmCard(alarm: Alarm, isActive: Boolean, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit) {
-    Card(shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f))) {
+    Card(shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(String.format(Locale.getDefault(), "%02d:%02d", alarm.hour, alarm.minute), fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f), style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"))
