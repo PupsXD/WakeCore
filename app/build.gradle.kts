@@ -11,15 +11,36 @@ android {
     applicationId = "com.wakecore.app"
     minSdk = 28
     targetSdk = 35
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = providers.gradleProperty("wakecoreVersionCode").orNull?.toIntOrNull() ?: 3
+    versionName = providers.gradleProperty("wakecoreVersionName").orNull ?: "1.1.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  val releaseStorePath = System.getenv("WAKECORE_KEYSTORE_PATH")
+  val releaseStorePassword = System.getenv("WAKECORE_KEYSTORE_PASSWORD")
+  val releaseKeyAlias = System.getenv("WAKECORE_KEY_ALIAS")
+  val releaseKeyPassword = System.getenv("WAKECORE_KEY_PASSWORD")
+  val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStorePath).exists()
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = file(releaseStorePath!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = false
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

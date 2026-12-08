@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +34,6 @@ import com.wakecore.app.data.prefs.WakeCoreStore
 import com.wakecore.app.domain.model.*
 import com.wakecore.app.domain.scheduler.AlarmScheduler
 import com.wakecore.app.domain.scheduler.NextTriggerCalculator
-import com.wakecore.app.service.AlarmRingingService
 import com.wakecore.app.service.AntiCheatStatusChecker
 import com.wakecore.app.service.ShieldStatus
 import com.wakecore.app.ui.shield.AutoSetupWizardDialog
@@ -145,10 +143,7 @@ fun AlarmsListScreen(
                             }
                         } else toggleAndSchedule(alarm.id, enabled)
                     },
-                    onEdit = { onEditAlarm(alarm.id) }, onTest = {
-                        if (store.activeRinging.value != null || AlarmRingingService.isRinging.value) Toast.makeText(context, "Сначала завершите текущий звонок", Toast.LENGTH_SHORT).show()
-                        else AlarmRingingService.startRinging(context, alarm.id, isTest = true)
-                    }, onDelete = { deleteId = alarm.id })
+                    onEdit = { onEditAlarm(alarm.id) }, onDelete = { deleteId = alarm.id })
             }
         }
     }
@@ -168,7 +163,7 @@ fun AlarmsListScreen(
 
 
 @Composable
-private fun AlarmCard(alarm: Alarm, isActive: Boolean, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onTest: () -> Unit, onDelete: () -> Unit) {
+private fun AlarmCard(alarm: Alarm, isActive: Boolean, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,7 +178,6 @@ private fun AlarmCard(alarm: Alarm, isActive: Boolean, onToggle: (Boolean) -> Un
             Text(soundSummary(alarm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (isActive) Text("СЕЙЧАС ЗВОНИТ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onTest) { Icon(Icons.Default.PlayArrow, null); Text("Тест") }
                 TextButton(onClick = onEdit) { Icon(Icons.Default.Edit, null); Text("Изменить") }
                 TextButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }

@@ -151,7 +151,7 @@ fun AutoSetupWizardDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurface,
-        title = { Text(if (current == null && criticalReady) "Всё настроено!" else "Настройка WakeCore") },
+        title = { Text("Настройка WakeCore") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (current == null && criticalReady && queue.isEmpty()) {
@@ -174,7 +174,7 @@ fun AutoSetupWizardDialog(
         },
         confirmButton = {
             if (current == null) TextButton(onClick = { onFinished(criticalReady) }) { Text("Готово") }
-            else Button(onClick = { attempted = false; changed = false; open(current) }) { Text(if (attempted) "Повторить" else if (queue.size > 1) "Настроить всё по очереди" else "Открыть настройку") }
+            else Button(onClick = { attempted = false; changed = false; open(current) }) { Text(if (attempted) "Повторить" else if (completed == 0 && queue.size > 1) "Настроить всё по очереди" else "Открыть настройку") }
         },
         dismissButton = {
             Row {

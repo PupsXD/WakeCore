@@ -10,16 +10,19 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,8 +41,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wakecore.app.data.prefs.WakeCoreStore
 import com.wakecore.app.domain.model.AppSettings
+import com.wakecore.app.service.AlarmRingingService
 import com.wakecore.app.service.AntiCheatStatusChecker
 import com.wakecore.app.service.WakeCoreDeviceAdminReceiver
+import java.util.Locale
 
 private data class PermissionRow(
     val title: String,
@@ -56,8 +61,10 @@ private data class PermissionRow(
 fun ShieldHubScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = remember(context) { WakeCoreStore.getInstance(context) }
+    val alarms by store.alarms.collectAsStateWithLifecycle()
     val appSettings by store.settings.collectAsStateWithLifecycle()
     val ringing by store.activeRinging.collectAsStateWithLifecycle()
+    var testAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
     var reviewSamsungOnReturn by rememberSaveable { mutableStateOf(false) }
@@ -195,6 +202,44 @@ fun ShieldHubScreen(modifier: Modifier = Modifier) {
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("Расписание лежит в Device Protected Storage, а при загрузке зарегистрирован LOCKED_BOOT_COMPLETED. Это позволяет восстановить таймер до первой разблокировки, если ОС допускает запуск на устройстве. После аппаратной перезагрузки удержанием Power около 7 секунд текущий звонок и аудиосессия прекращаются; Android может отложить или ограничить запуск воспроизведения до разблокировки. WakeCore не предотвращает аппаратный перезапуск и не обещает звонок до PIN на каждом устройстве.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Тест будильника", style = MaterialTheme.typography.titleMedium)
+                    Text("Проверить звук, ротацию мемов и цепочку миссий без ожидания времени.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (alarms.isEmpty()) {
+                        Text("Сначала создайте будильник на главном экране.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val selectedAlarm = alarms.firstOrNull { it.id == testAlarmId } ?: alarms.first()
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(alarms, key = { it.id }) { alarm ->
+                                val timeText = String.format(Locale.getDefault(), "%02d:%02d", alarm.hour, alarm.minute)
+                                val chipLabel = if (alarm.label.isNotBlank()) "$timeText · ${alarm.label}" else timeText
+                                FilterChip(
+                                    selected = alarm.id == selectedAlarm.id,
+                                    onClick = { testAlarmId = alarm.id },
+                                    label = { Text(chipLabel, maxLines = 1) },
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (store.activeRinging.value != null || AlarmRingingService.isRinging.value) {
+                                    Toast.makeText(context, "Сначала завершите текущий звонок", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    AlarmRingingService.startRinging(context, selectedAlarm.id, isTest = true)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Запустить тестовый звонок")
+                        }
+                    }
                 }
             }
         }
