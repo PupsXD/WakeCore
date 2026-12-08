@@ -53,7 +53,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             KEYSTORE_PATH="${RUNNER_TEMP}/wakecore-release.jks"
-            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
             echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
           else
             echo "WARNING: WAKECORE_KEYSTORE_BASE64 secret is missing; falling back to debug signing."
@@ -67,6 +67,7 @@ jobs:
           WAKECORE_KEY_ALIAS: ${{ secrets.WAKECORE_KEY_ALIAS }}
           WAKECORE_KEY_PASSWORD: ${{ secrets.WAKECORE_KEY_PASSWORD }}
         run: |
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease \
             -PwakecoreVersionName="${{ steps.meta.outputs.version_name }}" \

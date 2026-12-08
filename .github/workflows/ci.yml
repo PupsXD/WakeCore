@@ -24,5 +24,6 @@ jobs:
 
       - name: Run unit tests and debug APK build
         run: |
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
